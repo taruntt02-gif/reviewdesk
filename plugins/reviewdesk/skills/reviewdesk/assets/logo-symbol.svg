@@ -1,0 +1,1 @@
+<rect width="100" height="100" rx="22" style="fill:var(--logo-tile,#121212)"/><path d="M25 41V25h16M75 59v16H59M41 75H25V59" fill="none" style="stroke:var(--logo-mark,#ffffff)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="70" cy="30" r="13" fill="#E0362C"/>

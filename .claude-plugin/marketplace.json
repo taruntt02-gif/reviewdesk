@@ -1,0 +1,16 @@
+{
+  "name": "tarun",
+  "owner": {
+    "name": "Tarun"
+  },
+  "metadata": {
+    "description": "ReviewDesk, a review page for images and videos that Claude reads and answers. By Tarun."
+  },
+  "plugins": [
+    {
+      "name": "reviewdesk",
+      "source": "./plugins/reviewdesk",
+      "description": "ReviewDesk: mark it, note it, and Claude changes it. A review page for images and videos with notes, references, playback speed and rounds in one tab."
+    }
+  ]
+}

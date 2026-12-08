@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<!-- ReviewDesk · by Tarun. See LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReviewDesk</title>
+<meta name="claude:search" content="A review desk for images and videos. Reviewers draw markers, arrows, boxes, freehand lines and text on a frame, gather them into numbered notes with photo or video references, and Claude replies on each note. Videos play with frame stepping, a playback-speed menu and note pins on the timeline; renders of the same thing sit in one tab as versions. Similar to frame-accurate video review and design markup tools.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool, calm and exact
+   IDEA a printer's proof sheet: white paper, black ink rules, red-pen corrections in the margin
+   PICTURE the frame under review, large, with the marks on it
+   COLOUR white paper, ink #121212 rules, slate #eef3f6 for the transport, red for marks and the one action
+   TYPE Source Serif 4 600 for the name and headings, Inter for everything else
+   LAYOUT header ruled off in ink, tools over the stage, transport under it, notes column at right, notes divided by ink rules; stacked on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111213);--panel:light-dark(#eef3f6,#1a1d20);--edge:light-dark(#c9d4db,#353b41);--ink:light-dark(#121212,#eeeeee);--soft:light-dark(#4f5a62,#a4adb5);--stage:light-dark(#ffffff,#0b0c0d);--chip:light-dark(#ffffff,#17191b);--red:light-dark(#d8261c,#ff5a4e);--ok:light-dark(#13804f,#3ccf8e);--bar:var(--bg);--barink:var(--ink);--r:3px;--serif:'Source Serif 4',Georgia,serif;--sans:'Inter',system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--sans);overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%}
+header{display:flex;align-items:center;gap:16px;padding:8px 16px 0;background:var(--bar);color:var(--barink);flex-wrap:wrap;min-height:62px;border-bottom:3px solid var(--ink)}
+.brand{display:flex;align-items:center;gap:10px;flex:none;padding-bottom:8px}
+.brand .logo{width:34px;height:34px;flex:none;display:block;--logo-tile:var(--ink);--logo-mark:var(--bg)}
+.brand b{display:block;font:600 23px/1 var(--serif);letter-spacing:-.01em}
+.brand small{display:block;font-size:12px;color:var(--soft);margin-top:3px}
+.desk-title{font-weight:600;font-size:15px;padding:0 0 8px 16px;border-left:1px solid var(--edge);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.tabs{display:flex;gap:2px;overflow-x:auto;flex:1 1 200px;scrollbar-width:none;align-self:stretch;align-items:stretch}
+.tab{flex:none;border:0;border-bottom:3px solid transparent;background:none;color:inherit;padding:8px 12px 10px;border-radius:0;opacity:.72;font-weight:500;white-space:nowrap}
+.tab:hover{opacity:1}
+.tab.on{opacity:1;border-bottom-color:var(--red)}
+.tab small{opacity:.6;margin-left:6px;font-size:12px}
+.ver{display:flex;align-items:center;gap:6px;font-size:13px;padding-bottom:8px}
+.ver select{background:var(--bar);color:var(--barink);border:1px solid var(--ink);border-radius:var(--r);padding:7px 10px;font-weight:500;max-width:220px}
+.send{background:var(--red);color:#fff;border:0;border-radius:var(--r);padding:9px 14px;font-weight:600;white-space:nowrap;margin-bottom:8px}
+.send:disabled{opacity:.5;cursor:default}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0}
+.work{display:flex;flex-direction:column;gap:10px;padding:12px 14px 14px;min-height:0}
+.tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tool{width:40px;height:40px;border-radius:var(--r);display:grid;place-items:center;border:1px solid var(--edge);background:var(--chip);padding:0}
+.tool svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tool.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tool:focus-visible,.btn:focus-visible,.sw:focus-visible,.tab:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.sep{width:1px;height:26px;background:var(--edge);margin:0 6px}
+.sw{width:26px;height:26px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--edge);padding:0}
+.sw.on{box-shadow:0 0 0 2px var(--ink)}
+.hint{margin-left:auto;color:var(--soft);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage{flex:1;min-height:220px;background:var(--stage);border:1px solid var(--edge);border-radius:var(--r);position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.stage.pan{cursor:grab}.stage.panning{cursor:grabbing}.stage.draw{cursor:crosshair}
+.world{position:absolute;left:0;top:0;transform-origin:0 0}
+.world img,.world video{display:block;width:100%;height:100%;pointer-events:none}
+.world svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);text-align:center;padding:20px}
+.textin{position:absolute;z-index:5;font:600 16px/1.2 var(--sans);padding:4px 6px;border:2px solid var(--red);border-radius:var(--r);background:var(--chip);min-width:160px}
+.done-chip{position:absolute;z-index:4;background:var(--red);color:#fff;border:0;border-radius:var(--r);padding:6px 12px;font-weight:600;font-size:13px;box-shadow:0 4px 12px #0003}
+.zoombox{position:absolute;right:10px;bottom:10px;display:flex;gap:4px;z-index:3}
+.zoombox button{border:1px solid var(--edge);background:var(--chip);border-radius:var(--r);padding:5px 9px;font-size:12px;font-weight:600}
+.transport{display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--edge);border-radius:var(--r);padding:10px 14px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{height:38px;min-width:38px;padding:0 10px;border-radius:var(--r);display:inline-grid;place-items:center;border:1px solid var(--edge);background:var(--chip);font-weight:500;font-size:13px;position:relative;white-space:nowrap}
+.btn svg{width:17px;height:17px;fill:currentColor}
+.play{width:46px;height:46px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;border:0}
+.play svg{width:19px;height:19px;fill:currentColor}
+.tc{font-weight:600;font-size:17px;font-variant-numeric:tabular-nums;margin:0 8px;white-space:nowrap}
+.tc small{color:var(--soft);font-weight:400;font-size:14px}
+.speed{border:2px solid var(--red);font-weight:700;min-width:62px}
+.menu{position:absolute;bottom:44px;left:50%;translate:-50% 0;background:var(--chip);border:1px solid var(--edge);border-radius:var(--r);box-shadow:0 10px 30px #0003;padding:6px;width:150px;z-index:20;text-align:left}
+.menu .lab{font-size:12px;color:var(--soft);padding:4px 10px}
+.menu button{display:flex;justify-content:space-between;width:100%;border:0;background:none;padding:7px 10px;border-radius:2px;font-weight:500}
+.menu button:hover{background:var(--panel)}
+.menu button.cur{background:var(--red);color:#fff}
+.spacer{flex:1}
+.track{position:relative;height:40px;cursor:pointer;touch-action:none}
+.beats{position:absolute;left:0;right:0;top:0;height:14px}
+.beats i{position:absolute;top:0;height:14px;border-radius:2px;background:color-mix(in srgb,var(--ink) 13%,transparent);font-style:normal;font-size:10px;line-height:14px;padding:0 4px;overflow:hidden;white-space:nowrap;color:var(--soft)}
+.beats i.cur{background:color-mix(in srgb,var(--red) 26%,transparent);color:var(--ink)}
+.rail{position:absolute;left:0;right:0;top:24px;height:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 16%,transparent)}
+.fill{position:absolute;left:0;top:24px;height:6px;border-radius:3px;background:var(--ink)}
+.range{position:absolute;top:22px;height:10px;border-radius:2px;background:color-mix(in srgb,var(--red) 30%,transparent)}
+.head{position:absolute;top:17px;width:4px;height:20px;background:var(--red);border-radius:2px;translate:-2px 0;pointer-events:none}
+.pin{position:absolute;top:18px;width:16px;height:16px;border-radius:50%;background:var(--red);border:2px solid var(--panel);translate:-8px 0;padding:0;font-size:0}
+.pin.done{background:var(--soft)}
+.pin.sel{box-shadow:0 0 0 2px var(--ink)}
+aside{border-left:1px solid var(--edge);background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:14px 16px;min-height:0}
+.ah{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ah h2{margin:0;font:600 22px/1.1 var(--serif);letter-spacing:-.01em}
+.chips{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.chip{padding:5px 10px;border-radius:99px;border:1px solid var(--edge);background:var(--chip);font-size:13px;font-weight:500}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.whole{border:1px dashed var(--edge);border-radius:var(--r);padding:8px 10px;background:var(--chip);display:flex;flex-direction:column;gap:6px}
+.whole label{font-weight:600;font-size:13px;display:flex;justify-content:space-between;gap:8px}
+.whole textarea{border:0;background:none;resize:vertical;min-height:38px;padding:0;font-size:14px;outline:none}
+.list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:14px;min-height:120px;padding-right:2px}
+.card{background:none;border:0;border-top:2px solid var(--ink);border-radius:0;padding:10px 0 2px;display:flex;flex-direction:column;gap:7px}
+.card.sel{border-top-color:var(--red)}
+.ch{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--soft);flex-wrap:wrap}
+.num{width:24px;height:24px;border-radius:var(--r);background:var(--red);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px;flex:none}
+.ch .t{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;background:none;border:0;padding:0}
+.st{margin-left:auto;font-weight:600;font-size:12px;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.st.d{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.card p{margin:0;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+.card p.none{color:var(--soft);font-style:italic}
+.card textarea,.compose textarea{width:100%;border:1px solid var(--edge);border-radius:var(--r);padding:8px;background:var(--bg);resize:vertical;font-size:15px;min-height:60px}
+.by{font-size:12px;color:var(--soft)}
+.refs{display:flex;gap:8px;flex-wrap:wrap}
+.ref{width:112px;border-radius:2px;overflow:hidden;border:1px solid var(--edge);font-size:12px;background:var(--panel);position:relative;padding:0;text-align:left}
+.ref .im{height:63px;background:#0002 center/cover no-repeat;position:relative;display:block}
+.ref .im video{width:100%;height:100%;object-fit:cover;display:block}
+.ref .pl{position:absolute;inset:0;display:grid;place-items:center}
+.ref .pl i{width:26px;height:26px;border-radius:50%;background:#000a;display:grid;place-items:center}
+.ref .pl svg{width:11px;height:11px;fill:#fff;margin-left:2px}
+.ref .du{position:absolute;right:4px;bottom:4px;background:#000b;color:#fff;font-size:11px;padding:1px 5px;border-radius:2px}
+.ref .nm{display:block;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}
+.ref .x{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:#000b;color:#fff;font-size:12px;line-height:20px;padding:0;z-index:2}
+.reply{border-left:3px solid var(--soft);padding:3px 0 3px 10px;font-size:14px;color:var(--soft);white-space:pre-wrap}
+.reply b{color:var(--ink)}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.acts button{border:1px solid var(--edge);background:var(--chip);border-radius:var(--r);padding:5px 9px;font-size:12px;font-weight:500}
+.acts button.dz{color:var(--red)}
+.compose{border:1px solid var(--edge);border-radius:var(--r);background:var(--chip);padding:10px;display:flex;flex-direction:column;gap:8px}
+.compose.live{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.compose .what{font-size:13px;color:var(--soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.compose .what b{color:var(--ink)}
+.compose .bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.compose .bar button{font-size:13px;padding:6px 10px;border:1px solid var(--edge);border-radius:var(--r);background:var(--chip);display:flex;gap:6px;align-items:center}
+.compose .bar svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2}
+.compose .bar .save{margin-left:auto;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.foot{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--soft)}
+.foot button{border:0;background:none;text-decoration:underline;color:var(--soft);font-size:12px;padding:0}
+.foot span{margin-left:auto;text-align:right}
+.drop{outline:2px dashed var(--red);outline-offset:2px}
+#toast{position:fixed;left:50%;top:76px;translate:-50% 0;background:var(--ink);color:var(--bg);border-radius:var(--r);border-left:6px solid var(--red);padding:10px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px #0004;z-index:50;max-width:min(560px,92vw);font-size:14px;flex-wrap:wrap}
+#toast button{flex:none;background:none;border:1px solid color-mix(in srgb,var(--bg) 40%,transparent);color:var(--bg);border-radius:var(--r);padding:5px 10px;font-weight:600}
+dialog{border:1px solid var(--edge);border-top:3px solid var(--ink);border-radius:var(--r);background:var(--bg);color:var(--ink);padding:18px;max-width:min(520px,92vw);box-shadow:0 20px 60px #0005}
+dialog::backdrop{background:#0008}
+dialog h3{margin:0 0 6px;font:600 21px/1.2 var(--serif)}
+dialog p{margin:0 0 14px;color:var(--soft);white-space:pre-wrap}
+dialog textarea{width:100%;min-height:200px;font-size:13px;border:1px solid var(--edge);border-radius:var(--r);padding:8px;background:var(--panel);margin-bottom:12px}
+dialog .dbtn{display:flex;gap:8px;justify-content:flex-end}
+dialog .dbtn button{border:1px solid var(--edge);background:var(--chip);border-radius:var(--r);padding:8px 14px;font-weight:600}
+dialog .dbtn button.pri{background:var(--red);border-color:var(--red);color:#fff}
+#viewer{padding:10px;max-width:96vw}
+#viewer img,#viewer video{display:block;max-width:90vw;max-height:80vh;border-radius:2px}
+@media(max-width:900px){body{overflow:auto}.app{height:auto;min-height:100%}main{grid-template-columns:minmax(0,1fr)}aside{border-left:0;border-top:3px solid var(--ink)}.stage{flex:none;height:56vh}.list{max-height:none;overflow:visible}.hint{display:none}.desk-title{display:none}#toast{top:auto;bottom:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><use href="#rd-logo"/></svg>
+      <div><b>ReviewDesk</b><small id="credit"></small></div>
+    </div>
+    <div class="desk-title" id="deskTitle"></div>
+    <nav class="tabs" id="tabs" aria-label="Files"></nav>
+    <label class="ver" id="verWrap" hidden>Version <select id="ver"></select></label>
+    <button class="send" id="send" type="button">Send notes to Claude</button>
+  </header>
+  <main>
+    <section class="work">
+      <div class="tools" id="tools">
+        <button class="tool" data-tool="move" title="Move (V): click a mark to open its note, drag to move it, drag empty space to pan"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></svg></button>
+        <button class="tool" data-tool="pin" title="Marker (P): click to drop a marker"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="5"/><path d="M12 15v6"/></svg></button>
+        <button class="tool" data-tool="arrow" title="Arrow (A): drag from where it starts to what it points at"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M10 5h9v9"/></svg></button>
+        <button class="tool" data-tool="box" title="Box (B): drag to frame an area"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
+        <button class="tool" data-tool="draw" title="Draw (D): freehand"><svg viewBox="0 0 24 24"><path d="M4 17c3-6 5 2 8-4s5 1 8-3"/></svg></button>
+        <button class="tool" data-tool="text" title="Text (T): click and type words onto the frame"><svg viewBox="0 0 24 24"><path d="M6 6h12M12 6v13"/></svg></button>
+        <span class="sep"></span>
+        <span id="swatches" style="display:flex;gap:6px"></span>
+        <span class="sep"></span>
+        <button class="tool" id="undo" title="Undo (Ctrl/Cmd + Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
+        <button class="tool" id="eye" title="Hide or show marks (H)"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <span class="hint" id="hint"></span>
+      </div>
+      <div class="stage" id="stage">
+        <div class="world" id="world"><img id="img" alt=""><video id="vid" playsinline preload="auto"></video><svg id="ink"></svg></div>
+        <div class="empty" id="empty" hidden></div>
+        <div class="zoombox"><button id="zfit" title="Fit (0)">Fit</button><button id="z1" title="Actual size (1:1)">1:1</button><button id="zfs" title="Full screen (F)">Full screen</button></div>
+      </div>
+      <div class="transport" id="transport" hidden>
+        <div class="row">
+          <button class="btn" id="prevNote" title="Previous note"><svg viewBox="0 0 24 24"><path d="M7 5h2v14H7zM20 5v14L10 12z"/></svg></button>
+          <button class="btn" id="back1" title="Back one frame (←)">−1f</button>
+          <button class="play" id="play" title="Play or pause (Space, K)"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 5l12 7-12 7z"/></svg></button>
+          <button class="btn" id="fwd1" title="Forward one frame (→)">+1f</button>
+          <button class="btn" id="nextNote" title="Next note"><svg viewBox="0 0 24 24"><path d="M15 5h2v14h-2zM4 5v14l10-7z"/></svg></button>
+          <span style="position:relative"><button class="btn speed" id="speed" title="Playback speed (< and >)">1×</button><div class="menu" id="speedMenu" hidden></div></span>
+          <span class="tc" id="tc">00:00:00 <small>/ 00:00:00</small></span>
+          <span class="spacer"></span>
+          <button class="btn" id="setIn" title="Start a note's range here (I)">Set in (I)</button>
+        </div>
+        <div class="track" id="track"><div class="beats" id="beats"></div><div class="rail"></div><div class="fill" id="fill"></div><div id="ranges"></div><div id="pins"></div><div class="head" id="head"></div></div>
+      </div>
+    </section>
+    <aside>
+      <div class="ah"><h2>Notes</h2><div class="chips" id="filters"></div></div>
+      <div class="whole" id="whole"><label for="wholeText"><span id="wholeLab">Notes on the whole file</span><span class="by" id="wholeState"></span></label><textarea id="wholeText" rows="2" placeholder="Anything about the whole file…"></textarea><div class="refs" id="wholeRefs"></div><div class="reply" id="wholeReply" hidden></div><div class="acts"><button type="button" data-pick="whole-image">+ Photo</button><button type="button" data-pick="whole-video">+ Video</button></div></div>
+      <div class="list" id="list"></div>
+      <div class="compose" id="compose">
+        <div class="what" id="what"></div>
+        <textarea id="draftText" rows="2" placeholder="Write a note… (Enter saves, Shift+Enter for a new line)"></textarea>
+        <div class="refs" id="draftRefs"></div>
+        <div class="bar"><button type="button" data-pick="draft-image"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg>Photo</button><button type="button" data-pick="draft-video"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>Video</button><button type="button" id="discard">Clear</button><button type="button" class="save" id="save">Save note</button></div>
+      </div>
+      <div class="foot"><button type="button" id="copyAll">Copy all notes</button><span id="status">Loading notes…</span></div>
+    </aside>
+  </main>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="rd-logo" viewBox="0 0 100 100"><!--LOGO--><rect width="100" height="100" rx="22" style="fill:var(--logo-tile,#121212)"/><path d="M25 41V25h16M75 59v16H59M41 75H25V59" fill="none" style="stroke:var(--logo-mark,#ffffff)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="70" cy="30" r="13" fill="#E0362C"/><!--/LOGO--></symbol></defs></svg>
+<div id="toast" hidden></div>
+<dialog id="dlg"><h3 id="dlgT"></h3><p id="dlgB"></p><textarea id="dlgX" hidden readonly></textarea><div class="dbtn"><button type="button" id="dlgNo">Cancel</button><button type="button" class="pri" id="dlgYes">OK</button></div></dialog>
+<dialog id="viewer"><div id="viewerBody"></div><div class="dbtn" style="margin-top:10px"><button type="button" id="viewerClose">Close</button></div></dialog>
+<input type="file" id="pick" hidden>
+<script type="application/json" id="cfg">{"__CONFIG__":true}</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let CFG = {};
+try { CFG = JSON.parse($('#cfg').textContent); } catch (e) { CFG = {}; }
+if (CFG.__CONFIG__) CFG = {title: 'ReviewDesk', credit: '', files: []};
+const COLORS = {red: '#E0362C', blue: '#1F66E0', green: '#13925A', ink: '#16181c'};
+const CNAMES = {red: 'Red', blue: 'Blue', green: 'Green', ink: 'Black'};
+const KINDS = {pin: 'Marker', arrow: 'Arrow', box: 'Box', draw: 'Drawing', text: 'Text'};
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+const MAX_REF = 32 * 1024 * 1024;
+const KEY = 'reviewdesk:' + (CFG.key || CFG.title || 'desk');
+const local = {
+  get(k, d) { try { const v = localStorage.getItem(KEY + ':' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(KEY + ':' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const uid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 16) : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+
+const S = {
+  files: (CFG.files || []).map(f => ({...f})),
+  cur: null, tool: local.get('tool', 'pin'), color: local.get('color', 'red'),
+  notes: new Map(), whole: new Map(), names: new Map(),
+  draft: {marks: [], t: null, t2: null, refs: [], file: null},
+  sel: null, showInk: true, view: {s: 1, tx: 0, ty: 0, fit: true},
+  filter: local.get('filter', {status: 'open', scope: 'file'}),
+  db: null, user: null, assets: null, comments: null, me: null, offline: false, loaded: false,
+  undo: [], seenRounds: new Set(), speed: local.get('speed', 1), editing: null
+};
+
+const stage = $('#stage'), world = $('#world'), img = $('#img'), vid = $('#vid'), ink = $('#ink');
+const fileById = id => S.files.find(f => f.id === id);
+const curFile = () => fileById(S.cur);
+const tabOf = f => f.group || f.id;
+const urlOf = (src) => !src ? '' : (/^[0-9a-f]{32}$/i.test(src) ? '/_blob/' + src : src);
+const byAdded = (a, b) => String(a.added || '').localeCompare(String(b.added || ''));
+const newestFile = () => S.files.slice().sort(byAdded).pop();
+const fps = () => (curFile() && curFile().fps) || 25;
+
+function toast(msg, action, label) {
+  const t = $('#toast'); t.textContent = ''; t.append(mk('span', '', msg));
+  if (action) { const b = mk('button', '', label || 'Open'); b.onclick = () => { t.hidden = true; action(); }; t.append(b); }
+  const x = mk('button', '', 'Dismiss'); x.onclick = () => { t.hidden = true; }; t.append(x);
+  t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, action ? 12000 : 5000);
+}
+function ask(title, body, yes, no, text) {
+  const d = $('#dlg'); $('#dlgT').textContent = title; $('#dlgB').textContent = body || '';
+  const x = $('#dlgX'); x.hidden = text == null; x.value = text || '';
+  $('#dlgYes').textContent = yes || 'OK'; $('#dlgNo').textContent = no || 'Cancel'; $('#dlgNo').hidden = no === false;
+  return new Promise(res => {
+    const done = v => { d.close(); $('#dlgYes').onclick = $('#dlgNo').onclick = null; res(v); };
+    $('#dlgYes').onclick = () => done(true); $('#dlgNo').onclick = () => done(false);
+    d.oncancel = () => done(false);
+    try { d.showModal(); } catch (e) { res(false); }
+    if (text != null) setTimeout(() => { x.focus(); x.select(); }, 30);
+  });
+}
+const tcOf = (t, f) => { f = f || fps(); if (t == null || isNaN(t)) return '--:--:--'; const fr = Math.round(t * f); const s = Math.floor(fr / f); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') + ':' + String(fr % f).padStart(2, '0'); };
+const ago = iso => { const d = (Date.now() - Date.parse(iso)) / 1000; if (!(d >= 0)) return ''; if (d < 60) return 'just now'; if (d < 3600) return Math.floor(d / 60) + ' min ago'; if (d < 86400) return Math.floor(d / 3600) + ' h ago'; return new Date(iso).toLocaleDateString(); };
+const nameOf = id => id === 'claude' ? 'Claude' : !id ? (S.offline ? 'You' : 'Someone') : (S.names.get(id) || (id === S.me ? 'You' : 'Someone'));
+const kindsOf = marks => { const c = {}; for (const m of marks || []) c[m.k] = (c[m.k] || 0) + 1; return Object.entries(c).map(([k, n]) => (n > 1 ? n + ' ' : '') + KINDS[k] + (n > 1 ? 's' : '')).join(' + '); };
+
+/* ---------- header, tabs, versions ---------- */
+$('#credit').textContent = CFG.credit ? 'by ' + CFG.credit : '';
+$('#deskTitle').textContent = CFG.title || '';
+document.title = CFG.title ? CFG.title + ' · ReviewDesk' : 'ReviewDesk';
+function renderTabs() {
+  const tabs = $('#tabs'); tabs.textContent = '';
+  const seen = new Map();
+  for (const f of S.files.slice().sort(byAdded)) { const k = tabOf(f); if (!seen.has(k)) seen.set(k, []); seen.get(k).push(f); }
+  const cur = curFile();
+  for (const [k, list] of seen) {
+    const latest = list[list.length - 1];
+    const b = mk('button', 'tab' + (cur && tabOf(cur) === k ? ' on' : ''), latest.group || latest.label || latest.id);
+    b.append(mk('small', '', latest.kind === 'video' ? 'video' : 'image'));
+    b.onclick = () => openFile(latest.id);
+    tabs.append(b);
+  }
+  const vers = cur ? S.files.filter(f => tabOf(f) === tabOf(cur)).sort(byAdded).reverse() : [];
+  const sel = $('#ver'); sel.textContent = '';
+  vers.forEach((f, i) => {
+    const open = [...S.notes.values()].filter(n => n.file === f.id && n.status !== 'done').length;
+    const o = mk('option', '', (f.label || f.id) + (i === 0 ? ' · latest' : '') + (open ? ' (' + open + ' open)' : ''));
+    o.value = f.id; o.selected = f.id === S.cur; sel.append(o);
+  });
+  $('#verWrap').hidden = vers.length < 2;
+}
+$('#ver').onchange = e => openFile(e.target.value, true);
+
+/* ---------- opening a file, keeping your place ---------- */
+function openFile(id, keepPlace) {
+  const f = fileById(id); if (!f) return;
+  if (S.draft.marks.length && S.draft.file && S.draft.file !== id) toast('Your unsaved marks stay with the file they were drawn on.');
+  const prev = curFile();
+  const prevView = prev ? {...S.view} : null;
+  const prevT = prev && prev.kind === 'video' ? vid.currentTime : null;
+  const wasPlaying = prev && prev.kind === 'video' && !vid.paused;
+  savePlace();
+  S.cur = id; S.sel = null; local.set('last', id);
+  try { history.replaceState(null, '', '#open-' + id); } catch (e) {}
+  $('#empty').hidden = true;
+  world.style.width = f.w + 'px'; world.style.height = f.h + 'px';
+  vid.pause();
+  if (f.kind === 'video') {
+    img.hidden = true; vid.hidden = false; img.removeAttribute('src');
+    if (vid.dataset.src !== f.id) { vid.dataset.src = f.id; vid.src = urlOf(f.asset || f.src); if (f.posterAsset || f.poster) vid.poster = urlOf(f.posterAsset || f.poster); else vid.removeAttribute('poster'); }
+    vid.playbackRate = S.speed;
+    const place = local.get('place:' + id, null);
+    const sameTiming = prev && prev.kind === 'video' && Math.abs((prev.dur || 0) - (f.dur || 0)) < 1 / fps() && (prev.fps || 25) === (f.fps || 25);
+    const t = keepPlace && sameTiming && prevT != null ? prevT : (place && place.t) || 0;
+    const seek = () => { try { vid.currentTime = Math.min(t, (f.dur || t) - 0.001); } catch (e) {} if (keepPlace && sameTiming && wasPlaying) vid.play().catch(() => {}); };
+    if (vid.readyState >= 1) seek(); else vid.addEventListener('loadedmetadata', seek, {once: true});
+    if (keepPlace && prev && prev.kind === 'video' && !sameTiming) toast('This version has a different length, so it starts from the beginning.');
+  } else {
+    vid.hidden = true; img.hidden = false; vid.removeAttribute('src'); vid.dataset.src = ''; vid.load();
+    img.src = urlOf(f.asset || f.src);
+  }
+  $('#transport').hidden = f.kind !== 'video';
+  const place = local.get('place:' + id, null);
+  if (keepPlace && prevView && !prevView.fit && prev) {
+    S.view = {s: prevView.s * prev.w / f.w, tx: prevView.tx, ty: prevView.ty, fit: false}; applyView();
+  } else if (place && place.view && !place.view.fit) { S.view = place.view; applyView(); }
+  else requestAnimationFrame(fit);
+  $('#wholeLab').textContent = f.kind === 'video' ? 'Notes on the whole video' : 'Notes on the whole image';
+  renderTabs(); buildTrack(); renderAll();
+}
+function savePlace() {
+  const f = curFile(); if (!f) return;
+  local.set('place:' + f.id, {view: S.view, t: f.kind === 'video' ? vid.currentTime : null});
+}
+window.addEventListener('pagehide', savePlace);
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePlace(); });
+
+/* ---------- view: fit, zoom, pan ---------- */
+function applyView() {
+  const v = S.view; world.style.transform = `translate(${v.tx}px,${v.ty}px) scale(${v.s})`; renderInk(); placeDone();
+}
+function fit() {
+  const f = curFile(); if (!f) return;
+  const r = stage.getBoundingClientRect(); const pad = 16;
+  const s = Math.min((r.width - pad * 2) / f.w, (r.height - pad * 2) / f.h);
+  S.view = {s: s > 0 ? s : 1, tx: (r.width - f.w * s) / 2, ty: (r.height - f.h * s) / 2, fit: true}; applyView();
+}
+function zoomAt(k, cx, cy) {
+  const v = S.view; const s = Math.max(0.02, Math.min(16, v.s * k)); const r = s / v.s;
+  S.view = {s, tx: cx - (cx - v.tx) * r, ty: cy - (cy - v.ty) * r, fit: false}; applyView();
+}
+new ResizeObserver(() => { if (S.view.fit) fit(); else applyView(); }).observe(stage);
+$('#zfit').onclick = fit;
+$('#z1').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1 / S.view.s, r.width / 2, r.height / 2); };
+const fullscreen = () => { const d = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : d.requestFullscreen()).catch(() => toast('Full screen is not allowed here.')); };
+$('#zfs').onclick = fullscreen;
+stage.addEventListener('wheel', e => {
+  e.preventDefault(); const r = stage.getBoundingClientRect();
+  if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.0022), e.clientX - r.left, e.clientY - r.top);
+  else { const f = curFile(); const wide = f && f.w / f.h > 2.2 && !e.shiftKey; S.view.tx -= wide ? (e.deltaX + e.deltaY) : e.deltaX; S.view.ty -= wide ? 0 : e.deltaY; S.view.fit = false; applyView(); }
+}, {passive: false});
+const toWorld = e => { const r = stage.getBoundingClientRect(); return {x: (e.clientX - r.left - S.view.tx) / S.view.s, y: (e.clientY - r.top - S.view.ty) / S.view.s}; };
+
+/* ---------- tools and colours ---------- */
+for (const [k, c] of Object.entries(COLORS)) {
+  const b = mk('button', 'sw'); b.style.background = c; b.title = CNAMES[k] + ' (' + (Object.keys(COLORS).indexOf(k) + 1) + ')'; b.dataset.c = k;
+  b.onclick = () => setColor(k); $('#swatches').append(b);
+}
+const HINTS = {move: 'Move · click a mark to open its note, drag to move it', pin: 'Marker · click to drop a marker', arrow: 'Arrow · drag from where it starts to what it points at', box: 'Box · drag to frame an area', draw: 'Draw · freehand', text: 'Text · click, type, Enter'};
+function setTool(t) { S.tool = t; local.set('tool', t); for (const b of document.querySelectorAll('.tool[data-tool]')) b.classList.toggle('on', b.dataset.tool === t); $('#hint').textContent = HINTS[t] || ''; stage.classList.toggle('draw', t !== 'move'); stage.classList.toggle('pan', t === 'move'); }
+function setColor(c) {
+  S.color = c; local.set('color', c);
+  for (const b of document.querySelectorAll('.sw')) b.classList.toggle('on', b.dataset.c === c);
+  if (S.draft.marks.length) { S.draft.marks.forEach(m => m.c = c); saveDraftLocal(); renderInk(); }
+}
+for (const b of document.querySelectorAll('.tool[data-tool]')) b.onclick = () => setTool(b.dataset.tool);
+$('#eye').onclick = () => { S.showInk = !S.showInk; $('#eye').classList.toggle('on', !S.showInk); renderInk(); };
+$('#undo').onclick = undo;
+
+/* ---------- marks ---------- */
+let gesture = null, spaceDown = false;
+function noteMarksVisible(n) {
+  const f = curFile(); if (!f || n.file !== f.id) return false;
+  if (n.id === S.sel) return true;
+  if (f.kind !== 'video' || n.t == null) return true;
+  const t = vid.currentTime;
+  if (n.t2 != null && t >= n.t - 0.02 && t <= n.t2 + 0.02) return true;
+  return Math.abs(t - n.t) <= 0.4;
+}
+function bboxOf(marks) {
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  const add = (x, y) => { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); };
+  for (const m of marks) {
+    if (m.k === 'pin' || m.k === 'text') { add(m.x, m.y); if (m.k === 'text') add(m.x + 9 * (m.s || '').length / S.view.s, m.y - 20 / S.view.s); }
+    else if (m.k === 'arrow') { add(m.x1, m.y1); add(m.x2, m.y2); }
+    else if (m.k === 'box') { add(m.x, m.y); add(m.x + m.w, m.y + m.h); }
+    else if (m.k === 'draw') for (const [x, y] of m.p) add(x, y);
+  }
+  return isFinite(x1) ? {x1, y1, x2, y2} : null;
+}
+function markSvg(m, n, u) {
+  const c = COLORS[m.c] || COLORS.red;
+  if (m.k === 'pin') return `<g><rect x="${m.x - 14 * u}" y="${m.y - 14 * u}" width="${28 * u}" height="${28 * u}" rx="${4 * u}" fill="${c}" stroke="#fff" stroke-width="${2.5 * u}"/><text x="${m.x}" y="${m.y + 4.6 * u}" text-anchor="middle" font-size="${13 * u}" font-weight="700" font-family="Inter,sans-serif" fill="#fff">${esc(n)}</text></g>`;
+  if (m.k === 'arrow') {
+    const a = Math.atan2(m.y2 - m.y1, m.x2 - m.x1), L = 16 * u;
+    const h1 = [m.x2 - L * Math.cos(a - 0.45), m.y2 - L * Math.sin(a - 0.45)], h2 = [m.x2 - L * Math.cos(a + 0.45), m.y2 - L * Math.sin(a + 0.45)];
+    return `<g stroke="${c}" stroke-width="4" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"><line x1="${m.x1}" y1="${m.y1}" x2="${m.x2}" y2="${m.y2}" vector-effect="non-scaling-stroke"/><polyline points="${h1} ${m.x2},${m.y2} ${h2}" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></g>`;
+  }
+  if (m.k === 'box') return `<rect x="${Math.min(m.x, m.x + m.w)}" y="${Math.min(m.y, m.y + m.h)}" width="${Math.abs(m.w)}" height="${Math.abs(m.h)}" rx="${4 * u}" fill="none" stroke="${c}" stroke-width="4" vector-effect="non-scaling-stroke"/>`;
+  if (m.k === 'draw') return `<polyline points="${m.p.map(p => p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  if (m.k === 'text') return `<text x="${m.x}" y="${m.y}" font-size="${19 * u}" font-weight="700" font-family="Inter,sans-serif" fill="${c}" stroke="#fff" stroke-width="${4 * u}" paint-order="stroke">${esc(m.s)}</text>`;
+  return '';
+}
+function badge(n, bb, c, u, done) {
+  const x = bb.x2 + 4 * u, y = bb.y1 - 4 * u;
+  return `<g><rect x="${x - 12 * u}" y="${y - 12 * u}" width="${24 * u}" height="${24 * u}" rx="${3.5 * u}" fill="${done ? '#6b7280' : c}" stroke="#fff" stroke-width="${2 * u}"/><text x="${x}" y="${y + 4 * u}" text-anchor="middle" font-size="${12 * u}" font-weight="700" font-family="Inter,sans-serif" fill="#fff">${esc(n)}</text></g>`;
+}
+function renderInk() {
+  const f = curFile(); if (!f) { ink.innerHTML = ''; return; }
+  ink.setAttribute('viewBox', `0 0 ${f.w} ${f.h}`);
+  if (!S.showInk) { ink.innerHTML = ''; return; }
+  const u = 1 / S.view.s; let out = '';
+  for (const n of [...S.notes.values()].sort((a, b) => a.n - b.n)) {
+    if (!n.marks || !n.marks.length || !noteMarksVisible(n)) continue;
+    const bb = bboxOf(n.marks); const c = COLORS[n.marks[0].c] || COLORS.red;
+    out += `<g opacity="${n.status === 'done' && n.id !== S.sel ? 0.55 : 1}">` + n.marks.map(m => markSvg(m, n.n, u)).join('');
+    if (n.id === S.sel && bb) out += `<rect x="${bb.x1 - 10 * u}" y="${bb.y1 - 10 * u}" width="${bb.x2 - bb.x1 + 20 * u}" height="${bb.y2 - bb.y1 + 20 * u}" rx="${8 * u}" fill="none" stroke="${c}" stroke-width="1.5" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>`;
+    if (bb && !n.marks.some(m => m.k === 'pin')) out += badge(n.n, bb, c, u, n.status === 'done');
+    out += '</g>';
+  }
+  if (S.draft.file === f.id && S.draft.marks.length) {
+    const next = nextNumber(); const bb = bboxOf(S.draft.marks);
+    out += S.draft.marks.map(m => markSvg(m, next, u)).join('');
+    if (bb) out += `<rect x="${bb.x1 - 10 * u}" y="${bb.y1 - 10 * u}" width="${bb.x2 - bb.x1 + 20 * u}" height="${bb.y2 - bb.y1 + 20 * u}" rx="${8 * u}" fill="none" stroke="${COLORS[S.color]}" stroke-width="1.5" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>`;
+  }
+  if (gesture && gesture.temp) out += markSvg(gesture.temp, nextNumber(), u);
+  ink.innerHTML = out;
+}
+const nextNumber = () => 1 + Math.max(0, ...[...S.notes.values()].map(n => n.n || 0));
+function placeDone() {
+  let b = $('#doneChip'); const f = curFile();
+  const show = f && S.draft.file === f.id && S.draft.marks.length && document.activeElement !== $('#draftText');
+  if (!show) { if (b) b.remove(); return; }
+  if (!b) { b = mk('button', 'done-chip', 'Done · write note'); b.id = 'doneChip'; b.onclick = () => $('#draftText').focus(); stage.append(b); }
+  const bb = bboxOf(S.draft.marks); const r = stage.getBoundingClientRect();
+  const x = Math.min(r.width - 150, Math.max(6, bb.x2 * S.view.s + S.view.tx + 10)), y = Math.min(r.height - 40, Math.max(6, bb.y1 * S.view.s + S.view.ty - 10));
+  b.style.left = x + 'px'; b.style.top = y + 'px';
+}
+function startDraftHere() {
+  const f = curFile();
+  if (S.draft.file !== f.id) S.draft = {marks: [], t: null, t2: null, refs: S.draft.refs, file: f.id};
+  if (f.kind === 'video') { vid.pause(); if (S.draft.t == null) S.draft.t = vid.currentTime; }
+}
+function addDraftMark(m) {
+  startDraftHere(); m.c = S.color; S.draft.marks.push(m); S.undo.push({k: 'draft'}); saveDraftLocal(); renderInk(); renderCompose(); placeDone();
+}
+function hitNote(p) {
+  const u = 1 / S.view.s, pad = 12 * u;
+  const vis = [...S.notes.values()].filter(n => n.marks && n.marks.length && noteMarksVisible(n)).sort((a, b) => b.n - a.n);
+  for (const n of vis) for (const m of n.marks) { const bb = bboxOf([m]); if (bb && p.x >= bb.x1 - pad && p.x <= bb.x2 + pad && p.y >= bb.y1 - pad && p.y <= bb.y2 + pad) return n; }
+  return null;
+}
+stage.addEventListener('pointerdown', e => {
+  const f = curFile(); if (!f || e.target.closest('.zoombox,.done-chip,.textin')) return;
+  const p = toWorld(e);
+  stage.setPointerCapture(e.pointerId);
+  if (spaceDown || e.button === 1 || (S.tool === 'move' && !hitNote(p))) { gesture = {k: 'pan', x: e.clientX, y: e.clientY, tx: S.view.tx, ty: S.view.ty}; stage.classList.add('panning'); return; }
+  if (S.tool === 'move') { const n = hitNote(p); selectNote(n.id, false); gesture = {k: 'move', n, start: p, orig: JSON.parse(JSON.stringify(n.marks))}; return; }
+  if (S.tool === 'pin') { addDraftMark({k: 'pin', x: p.x, y: p.y}); gesture = null; return; }
+  if (S.tool === 'text') { e.preventDefault(); textInput(p); return; }
+  startDraftHere();
+  if (S.tool === 'arrow') gesture = {k: 'arrow', temp: {k: 'arrow', x1: p.x, y1: p.y, x2: p.x, y2: p.y, c: S.color}};
+  if (S.tool === 'box') gesture = {k: 'box', temp: {k: 'box', x: p.x, y: p.y, w: 0, h: 0, c: S.color}};
+  if (S.tool === 'draw') gesture = {k: 'draw', temp: {k: 'draw', p: [[p.x, p.y]], c: S.color}};
+});
+stage.addEventListener('pointermove', e => {
+  if (!gesture) return; const p = toWorld(e); const g = gesture;
+  if (g.k === 'pan') { S.view.tx = g.tx + e.clientX - g.x; S.view.ty = g.ty + e.clientY - g.y; S.view.fit = false; applyView(); return; }
+  if (g.k === 'move') { const dx = p.x - g.start.x, dy = p.y - g.start.y; g.n.marks = g.orig.map(m => shift(m, dx, dy)); g.moved = Math.abs(dx) + Math.abs(dy) > 1 / S.view.s; renderInk(); return; }
+  const t = g.temp;
+  if (g.k === 'arrow') { t.x2 = p.x; t.y2 = p.y; }
+  if (g.k === 'box') { t.w = p.x - t.x; t.h = p.y - t.y; }
+  if (g.k === 'draw') { const l = t.p[t.p.length - 1]; if (Math.hypot(p.x - l[0], p.y - l[1]) > 2 / S.view.s) t.p.push([Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]); }
+  renderInk();
+});
+const endGesture = e => {
+  const g = gesture; gesture = null; stage.classList.remove('panning'); if (!g) return;
+  if (g.k === 'pan') { savePlace(); return; }
+  if (g.k === 'move') { if (g.moved) { S.undo.push({k: 'move', id: g.n.id, marks: g.orig}); writeNote(g.n.id, {marks: g.n.marks}); } return; }
+  const t = g.temp, min = 4 / S.view.s;
+  if (g.k === 'arrow' && Math.hypot(t.x2 - t.x1, t.y2 - t.y1) < min) { renderInk(); return; }
+  if (g.k === 'box') { if (Math.abs(t.w) < min || Math.abs(t.h) < min) { renderInk(); return; } if (t.w < 0) { t.x += t.w; t.w = -t.w; } if (t.h < 0) { t.y += t.h; t.h = -t.h; } }
+  if (g.k === 'draw' && t.p.length < 2) { renderInk(); return; }
+  delete t.c; addDraftMark(t);
+};
+stage.addEventListener('pointerup', endGesture); stage.addEventListener('pointercancel', endGesture);
+function shift(m, dx, dy) {
+  const o = {...m};
+  if ('x' in o) { o.x += dx; o.y += dy; }
+  if (o.k === 'arrow') { o.x1 += dx; o.y1 += dy; o.x2 += dx; o.y2 += dy; }
+  if (o.k === 'draw') o.p = o.p.map(([x, y]) => [x + dx, y + dy]);
+  return o;
+}
+function textInput(p) {
+  const old = stage.querySelector('.textin'); if (old) old.remove();
+  const i = mk('input', 'textin'); i.placeholder = 'Type, then Enter';
+  i.style.left = (p.x * S.view.s + S.view.tx) + 'px'; i.style.top = (p.y * S.view.s + S.view.ty - 18) + 'px';
+  stage.append(i); setTimeout(() => i.focus(), 0);
+  const finish = ok => { const v = i.value.trim(); i.remove(); if (ok && v) addDraftMark({k: 'text', x: p.x, y: p.y, s: v.slice(0, 200)}); };
+  i.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); };
+  i.onblur = () => finish(true);
+}
+function undo() {
+  const op = S.undo.pop();
+  if (!op) { if (S.draft.marks.length) { S.draft.marks.pop(); saveDraftLocal(); renderAll(); } return; }
+  if (op.k === 'draft') { S.draft.marks.pop(); if (!S.draft.marks.length) S.draft.t = null; saveDraftLocal(); renderAll(); }
+  if (op.k === 'move') { const n = S.notes.get(op.id); if (n) { n.marks = op.marks; writeNote(op.id, {marks: op.marks}); renderInk(); } }
+  if (op.k === 'text') { writeNote(op.id, {text: op.text}); }
+}
+
+/* ---------- the draft note ---------- */
+function saveDraftLocal() { local.set('draft', {...S.draft, text: $('#draftText').value}); }
+function renderCompose() {
+  renderWhat();
+  renderRefs($('#draftRefs'), S.draft.refs, i => { S.draft.refs.splice(i, 1); saveDraftLocal(); renderCompose(); });
+}
+function renderWhat() {
+  const f = curFile(); const d = S.draft; const here = f && d.file === f.id;
+  const w = $('#what'); w.textContent = '';
+  const n = nextNumber();
+  w.append(mk('span', 'num', String(n)));
+  const parts = [];
+  if (here && d.marks.length) parts.push(kindsOf(d.marks));
+  if (f && f.kind === 'video') parts.push('at ' + tcOf(here && d.t != null ? d.t : vid.currentTime) + (here && d.t2 != null ? '–' + tcOf(d.t2) : ''));
+  w.append(mk('b', '', 'New note'), mk('span', '', parts.join(' · ') || 'draw on the frame, or just write'));
+  $('#compose').classList.toggle('live', !!(here && d.marks.length));
+}
+async function saveDraft() {
+  const f = curFile(); if (!f) return;
+  const text = $('#draftText').value.trim(); const d = S.draft; const here = d.file === f.id;
+  if (!text && !(here && d.marks.length) && !d.refs.length) { $('#draftText').focus(); return; }
+  const now = new Date().toISOString();
+  let t = null, t2 = null;
+  if (f.kind === 'video') {
+    t = here && d.t != null ? d.t : vid.currentTime;
+    if (here && d.inAt != null && vid.currentTime > d.inAt + 0.5 / fps()) { t = d.inAt; t2 = vid.currentTime; }
+  }
+  const note = {id: 'n' + uid(), n: nextNumber(), file: f.id, text, marks: here ? d.marks : [], t, t2, refs: d.refs, status: 'open', by: S.me || null, at: now, edited: now, reply: null};
+  S.notes.set(note.id, note);
+  S.draft = {marks: [], t: null, t2: null, refs: [], file: null}; $('#draftText').value = ''; saveDraftLocal(); S.undo = [];
+  $('#draftText').blur(); renderAll();
+  await putNote(note);
+}
+$('#save').onclick = saveDraft;
+$('#discard').onclick = async () => { if ((S.draft.marks.length || S.draft.refs.length || $('#draftText').value) && !(await ask('Clear this note?', 'Its marks, words and references go.', 'Clear', 'Keep'))) return; S.draft = {marks: [], t: null, t2: null, refs: [], file: null}; $('#draftText').value = ''; saveDraftLocal(); renderAll(); };
+$('#draftText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveDraft(); } if (e.key === 'Escape') e.target.blur(); });
+$('#draftText').addEventListener('input', () => { clearTimeout(saveDraftLocal.h); saveDraftLocal.h = setTimeout(saveDraftLocal, 400); });
+$('#draftText').addEventListener('focus', placeDone); $('#draftText').addEventListener('blur', () => setTimeout(placeDone, 0));
+
+/* ---------- references: photos and videos on notes ---------- */
+let pickFor = null;
+for (const b of document.querySelectorAll('[data-pick]')) b.onclick = () => openPicker(b.dataset.pick);
+function openPicker(target) {
+  if (!S.assets) { toast(S.offline ? 'References need the published desk; this copy can only keep words.' : 'Only people who can edit this desk can attach references.'); return; }
+  pickFor = target; const p = $('#pick'); p.value = '';
+  p.accept = target.endsWith('video') ? 'video/mp4,video/webm,video/quicktime' : 'image/png,image/jpeg,image/gif,image/webp';
+  p.click();
+}
+$('#pick').onchange = e => { const fl = [...e.target.files]; const [where, , id] = (pickFor || '').split('-'); addRefs(fl, pickFor && pickFor.startsWith('note:') ? pickFor : where); };
+async function addRefs(files, where) {
+  if (!S.assets) { toast('Only people who can edit this desk can attach references.'); return; }
+  for (const file of files) {
+    const kind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : null;
+    if (!kind) { toast(file.name + ' is not a picture or a video.'); continue; }
+    if (file.size > MAX_REF) { toast(file.name + ' is over 32 MB. Trim or compress it, then attach it again.'); continue; }
+    setStatus('Uploading ' + file.name + '…');
+    try {
+      const a = await S.assets.upload(file);
+      const ref = {id: a.id, kind, name: file.name.slice(0, 80), size: file.size};
+      if (where === 'draft') { S.draft.refs.push(ref); saveDraftLocal(); renderCompose(); }
+      else if (where === 'whole') { const w = wholeDoc(); w.refs = [...(w.refs || []), ref]; await putWhole(w); }
+      else if (where && where.startsWith('note:')) { const n = S.notes.get(where.slice(5)); if (n) await writeNote(n.id, {refs: [...(n.refs || []), ref]}); }
+      setStatus('');
+    } catch (err) { setStatus(''); toast('Could not upload ' + file.name + (err && err.message ? ': ' + err.message : '.')); }
+  }
+}
+function wireDrop(box, where) {
+  box.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); box.classList.add('drop'); } });
+  box.addEventListener('dragleave', () => box.classList.remove('drop'));
+  box.addEventListener('drop', e => { box.classList.remove('drop'); if (e.dataTransfer.files.length) { e.preventDefault(); addRefs([...e.dataTransfer.files], typeof where === 'function' ? where() : where); } });
+  box.addEventListener('paste', e => { const fl = [...(e.clipboardData || {}).files || []]; if (fl.length) { e.preventDefault(); addRefs(fl, typeof where === 'function' ? where() : where); } });
+}
+wireDrop($('#compose'), 'draft'); wireDrop($('#whole'), 'whole');
+function renderRefs(box, refs, onRemove) {
+  box.textContent = '';
+  (refs || []).forEach((r, i) => {
+    const b = mk('div', 'ref'); b.tabIndex = 0; b.setAttribute('role', 'button'); b.title = 'Open ' + r.name;
+    const im = mk('span', 'im');
+    if (r.kind === 'image') im.style.backgroundImage = `url("/_blob/${encodeURIComponent(r.id)}")`;
+    else { const v = mk('video'); v.src = '/_blob/' + encodeURIComponent(r.id) + '#t=0.1'; v.muted = true; v.preload = 'metadata'; const du = mk('span', 'du', ''); v.onloadedmetadata = () => { du.textContent = Math.floor(v.duration / 60) + ':' + String(Math.round(v.duration % 60)).padStart(2, '0'); }; const pl = mk('span', 'pl'); pl.innerHTML = '<i><svg viewBox="0 0 10 12"><path d="M0 0l10 6-10 6z"/></svg></i>'; im.append(v, pl, du); }
+    b.append(im, mk('span', 'nm', r.name || (r.kind === 'video' ? 'video' : 'picture')));
+    if (onRemove) { const x = mk('button', 'x', '×'); x.title = 'Take it off the note'; x.onclick = ev => { ev.stopPropagation(); onRemove(i); }; b.append(x); }
+    b.onclick = () => viewRef(r); b.onkeydown = ev => { if (ev.key === 'Enter') viewRef(r); };
+    box.append(b);
+  });
+}
+function viewRef(r) {
+  const body = $('#viewerBody'); body.textContent = '';
+  if (r.kind === 'image') { const i = mk('img'); i.src = '/_blob/' + encodeURIComponent(r.id); i.alt = r.name || ''; body.append(i); }
+  else { const v = mk('video'); v.src = '/_blob/' + encodeURIComponent(r.id); v.controls = true; v.autoplay = true; v.playsInline = true; body.append(v); }
+  body.append(mk('div', 'by', r.name || ''));
+  const d = $('#viewer'); try { d.showModal(); } catch (e) {}
+}
+$('#viewerClose').onclick = () => { $('#viewer').close(); };
+$('#viewer').addEventListener('close', () => { const v = $('#viewerBody video'); if (v) v.pause(); });
+
+/* ---------- notes list ---------- */
+function filters() {
+  const box = $('#filters'); box.textContent = '';
+  const notes = scopeNotes();
+  const c = {open: notes.filter(n => n.status !== 'done').length, done: notes.filter(n => n.status === 'done').length};
+  const add = (label, on, fn) => { const b = mk('button', 'chip' + (on ? ' on' : ''), label); b.onclick = fn; box.append(b); };
+  add('Open ' + c.open, S.filter.status === 'open', () => setFilter({status: 'open'}));
+  add('Done ' + c.done, S.filter.status === 'done', () => setFilter({status: 'done'}));
+  add('All', S.filter.status === 'all', () => setFilter({status: 'all'}));
+  if (new Set(S.files.map(tabOf)).size > 1 || S.files.length > 1) add(S.filter.scope === 'file' ? 'This file' : 'All files', false, () => setFilter({scope: S.filter.scope === 'file' ? 'all' : 'file'}));
+}
+function setFilter(p) { S.filter = {...S.filter, ...p}; local.set('filter', S.filter); renderList(); filters(); updateSend(); }
+const scopeNotes = () => [...S.notes.values()].filter(n => S.filter.scope === 'all' || n.file === S.cur);
+function renderList() {
+  const box = $('#list'); const keep = box.scrollTop;
+  const rank = n => (n.file === S.cur ? '0' : '1' + n.file);
+  const notes = scopeNotes().filter(n => S.filter.status === 'all' || (S.filter.status === 'done') === (n.status === 'done')).sort((a, b) => rank(a).localeCompare(rank(b)) || (a.t ?? 0) - (b.t ?? 0) || a.n - b.n);
+  box.textContent = '';
+  if (!notes.length) { box.append(mk('div', 'by', S.loaded || S.offline ? (S.filter.status === 'done' ? 'No notes marked done yet.' : 'No open notes. Draw on the frame or write one below.') : 'Loading notes…')); return; }
+  const need = [];
+  for (const n of notes) {
+    const f = fileById(n.file);
+    const card = mk('div', 'card' + (n.id === S.sel ? ' sel' : '')); card.dataset.id = n.id;
+    const ch = mk('div', 'ch'); const num = mk('span', 'num', String(n.n)); num.style.background = n.status === 'done' ? 'var(--soft)' : (COLORS[(n.marks[0] || {}).c] || COLORS.red);
+    ch.append(num);
+    const where = mk('button', 't', f && f.kind === 'video' && n.t != null ? tcOf(n.t, f.fps) + (n.t2 != null ? '–' + tcOf(n.t2, f.fps) : '') : (n.marks.length ? Math.round(n.marks[0].x ?? n.marks[0].x1 ?? 0) + ', ' + Math.round(n.marks[0].y ?? n.marks[0].y1 ?? 0) : 'No marks'));
+    where.title = 'Show on the ' + (f && f.kind === 'video' ? 'video' : 'image'); where.onclick = () => selectNote(n.id, true);
+    ch.append(where);
+    if (n.marks.length) ch.append(mk('span', '', '· ' + kindsOf(n.marks)));
+    if (S.filter.scope === 'all' && f && n.file !== S.cur) ch.append(mk('span', '', '· ' + (f.group ? f.group + ' ' : '') + (f.label || f.id)));
+    ch.append(mk('span', 'st' + (n.status === 'done' ? ' d' : ''), n.status === 'done' ? 'Done' : 'Open'));
+    card.append(ch);
+    if (S.editing === n.id) {
+      const ta = mk('textarea'); ta.value = n.text || ''; card.append(ta); setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+      const fin = save => { if (S.editing !== n.id) return; S.editing = null; const v = ta.value.trim(); if (save && v !== (n.text || '')) { S.undo.push({k: 'text', id: n.id, text: n.text}); writeNote(n.id, {text: v, edited: new Date().toISOString(), status: 'open'}); } renderList(); };
+      ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); fin(true); } if (e.key === 'Escape') fin(false); };
+      ta.onblur = () => fin(true);
+    } else {
+      const p = mk('p', n.text ? '' : 'none', n.text || 'No words yet. Click to write.'); p.title = 'Click to edit'; p.onclick = () => { S.editing = n.id; renderList(); }; card.append(p);
+    }
+    if (n.refs && n.refs.length) { const r = mk('div', 'refs'); renderRefs(r, n.refs, i => writeNote(n.id, {refs: n.refs.filter((_, j) => j !== i)})); card.append(r); }
+    if (n.reply && n.reply.text) { const r = mk('div', 'reply'); r.append(mk('b', '', 'Claude: '), document.createTextNode(n.reply.text)); card.append(r); }
+    if (n.by && n.by !== 'claude' && !S.names.has(n.by)) need.push(n.by);
+    card.append(mk('div', 'by', nameOf(n.by) + ' · ' + ago(n.at) + (n.edited && n.edited !== n.at ? ' · edited' : '')));
+    const acts = mk('div', 'acts');
+    const b1 = mk('button', '', 'Show on the ' + (f && f.kind === 'video' ? 'video' : 'image')); b1.onclick = () => selectNote(n.id, true);
+    const b2 = mk('button', '', n.status === 'done' ? 'Reopen' : 'Mark done'); b2.onclick = () => writeNote(n.id, {status: n.status === 'done' ? 'open' : 'done'});
+    const b3 = mk('button', '', '+ Reference'); b3.onclick = () => { if (!S.assets) return openPicker('x'); pickFor = 'note:' + n.id; const p = $('#pick'); p.value = ''; p.accept = 'image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime'; p.click(); };
+    const b4 = mk('button', 'dz', 'Delete'); b4.onclick = async () => { if (await ask('Delete note ' + n.n + '?', 'Its marks and words go for everyone. Its reference files stay stored.', 'Delete', 'Keep')) deleteNote(n.id); };
+    acts.append(b1, b2, b3, b4); card.append(acts);
+    card.onclick = e => { if (e.target === card) selectNote(n.id, false); };
+    box.append(card);
+  }
+  box.scrollTop = keep;
+  if (need.length && S.user) resolveNames(need);
+}
+async function resolveNames(ids) {
+  ids = [...new Set(ids)].filter(i => !S.names.has(i)); if (!ids.length || resolveNames.busy) return; resolveNames.busy = true;
+  try { const ps = await S.user.profiles(ids); for (const i of ids) S.names.set(i, (ps && ps[i] && ps[i].name) || 'Someone'); } catch (e) { for (const i of ids) S.names.set(i, 'Someone'); }
+  resolveNames.busy = false; renderList(); renderWhole();
+}
+function selectNote(id, go) {
+  const n = S.notes.get(id); if (!n) return;
+  if (n.file !== S.cur) openFile(n.file);
+  S.sel = id;
+  const f = curFile();
+  if (go && f.kind === 'video' && n.t != null) { vid.pause(); vid.currentTime = n.t + 0.001; }
+  if (go && n.marks.length) { const bb = bboxOf(n.marks); const r = stage.getBoundingClientRect(); const cx = (bb.x1 + bb.x2) / 2 * S.view.s + S.view.tx, cy = (bb.y1 + bb.y2) / 2 * S.view.s + S.view.ty; if (cx < 0 || cy < 0 || cx > r.width || cy > r.height) { S.view.tx += r.width / 2 - cx; S.view.ty += r.height / 2 - cy; S.view.fit = false; applyView(); } }
+  renderAll();
+  const card = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`); if (card) card.scrollIntoView({block: 'nearest'});
+}
+
+/* ---------- whole-file note ---------- */
+const wholeDoc = () => ({...(S.whole.get(S.cur) || {file: S.cur, text: '', refs: [], status: 'open', reply: null})});
+function renderWhole() {
+  const w = S.whole.get(S.cur) || {}; const ta = $('#wholeText');
+  if (document.activeElement !== ta) ta.value = w.text || '';
+  renderRefs($('#wholeRefs'), w.refs, i => { const d = wholeDoc(); d.refs = (d.refs || []).filter((_, j) => j !== i); putWhole(d); });
+  const r = $('#wholeReply'); r.textContent = ''; r.hidden = !(w.reply && w.reply.text);
+  if (w.reply && w.reply.text) r.append(mk('b', '', 'Claude: '), document.createTextNode(w.reply.text));
+  $('#wholeState').textContent = w.text || (w.refs || []).length ? (w.status === 'done' ? 'Done' : 'Open') + (w.by ? ' · ' + nameOf(w.by) : '') : '';
+}
+$('#wholeText').addEventListener('input', () => { clearTimeout(renderWhole.h); renderWhole.h = setTimeout(() => { const d = wholeDoc(); const v = $('#wholeText').value; if (v === (d.text || '')) return; d.text = v; d.status = 'open'; d.by = S.me || d.by || null; d.at = new Date().toISOString(); putWhole(d); }, 700); });
+
+/* ---------- video transport ---------- */
+const PLAY = '<path d="M7 5l12 7-12 7z"/>', PAUSE = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+function step(frames) { vid.pause(); const f = fps(); const fr = Math.round(vid.currentTime * f) + frames; vid.currentTime = Math.max(0, Math.min((curFile().dur || vid.duration || 0) - 1 / f, fr / f)) + 0.001; }
+$('#play').onclick = () => { if (vid.paused) vid.play().catch(() => {}); else vid.pause(); };
+$('#back1').onclick = () => step(-1); $('#fwd1').onclick = () => step(1);
+vid.addEventListener('play', () => { $('#playIcon').innerHTML = PAUSE; S.sel = null; loop(); });
+vid.addEventListener('pause', () => { $('#playIcon').innerHTML = PLAY; tick(); savePlace(); });
+vid.addEventListener('seeked', tick);
+vid.addEventListener('ratechange', () => { $('#speed').textContent = fmtSpeed(vid.playbackRate); });
+const fmtSpeed = r => (r === 1 ? '1' : String(r)) + '×';
+function setSpeed(r) { S.speed = r; local.set('speed', r); vid.playbackRate = r; $('#speed').textContent = fmtSpeed(r); buildSpeedMenu(); }
+function buildSpeedMenu() {
+  const m = $('#speedMenu'); m.textContent = ''; m.append(mk('div', 'lab', 'Playback speed'));
+  for (const r of SPEEDS) { const b = mk('button', r === S.speed ? 'cur' : '', fmtSpeed(r)); if (r === S.speed) b.append(mk('span', '', '✓')); b.onclick = () => { setSpeed(r); m.hidden = true; }; m.append(b); }
+}
+$('#speed').onclick = e => { e.stopPropagation(); buildSpeedMenu(); $('#speedMenu').hidden = !$('#speedMenu').hidden; };
+document.addEventListener('click', e => { if (!e.target.closest('#speedMenu,#speed')) $('#speedMenu').hidden = true; });
+const nudgeSpeed = d => { const i = SPEEDS.indexOf(S.speed); setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? 3 : i) + d))]); toast('Playback speed ' + fmtSpeed(S.speed)); };
+$('#setIn').onclick = () => { startDraftHere(); S.draft.inAt = vid.currentTime; S.draft.t = vid.currentTime; renderCompose(); toast('Range starts at ' + tcOf(vid.currentTime) + '. Move to its end, then save the note.'); };
+function videoNotes() { return [...S.notes.values()].filter(n => n.file === S.cur && n.t != null).sort((a, b) => a.t - b.t); }
+$('#prevNote').onclick = () => { const t = vid.currentTime - 0.05; const n = videoNotes().filter(n => n.t < t).pop(); if (n) selectNote(n.id, true); };
+$('#nextNote').onclick = () => { const t = vid.currentTime + 0.05; const n = videoNotes().find(n => n.t > t); if (n) selectNote(n.id, true); };
+function buildTrack() {
+  const f = curFile(); if (!f || f.kind !== 'video') return;
+  const dur = f.dur || vid.duration || 1; const b = $('#beats'); b.textContent = '';
+  for (const bt of f.beats || []) { const i = mk('i', '', bt.label || ''); i.style.left = (bt.a / dur * 100) + '%'; i.style.width = Math.max(0.3, (bt.b - bt.a) / dur * 100) + '%'; i.title = bt.label + ' · ' + tcOf(bt.a); i.dataset.a = bt.a; i.dataset.b = bt.b; b.append(i); }
+  b.style.display = (f.beats || []).length ? '' : 'none';
+  const pins = $('#pins'), ranges = $('#ranges'); pins.textContent = ''; ranges.textContent = '';
+  for (const n of videoNotes()) {
+    const p = mk('button', 'pin' + (n.status === 'done' ? ' done' : '') + (n.id === S.sel ? ' sel' : ''), String(n.n)); p.style.left = (n.t / dur * 100) + '%'; p.title = '#' + n.n + ' · ' + tcOf(n.t) + (n.text ? ' · ' + n.text.slice(0, 60) : '');
+    if (n.status !== 'done') p.style.background = COLORS[(n.marks[0] || {}).c] || COLORS.red;
+    p.onpointerdown = e => e.stopPropagation(); p.onclick = e => { e.stopPropagation(); selectNote(n.id, true); };
+    pins.append(p);
+    if (n.t2 != null) { const r = mk('div', 'range'); r.style.left = (n.t / dur * 100) + '%'; r.style.width = ((n.t2 - n.t) / dur * 100) + '%'; ranges.append(r); }
+  }
+  tick();
+}
+function tick() {
+  const f = curFile(); if (!f || f.kind !== 'video') return;
+  const dur = f.dur || vid.duration || 1, t = vid.currentTime || 0;
+  $('#tc').innerHTML = esc(tcOf(t)) + ' <small>/ ' + esc(tcOf(dur)) + '</small>';
+  $('#fill').style.width = (t / dur * 100) + '%'; $('#head').style.left = (t / dur * 100) + '%';
+  for (const i of document.querySelectorAll('#beats i')) i.classList.toggle('cur', t >= +i.dataset.a && t < +i.dataset.b);
+  renderInk(); if (!S.draft.marks.length) renderWhat();
+}
+function loop() { tick(); if (!vid.paused) requestAnimationFrame(loop); }
+{
+  const tr = $('#track'); let drag = false, want = null, busy = false;
+  const seekTo = e => { const r = tr.getBoundingClientRect(); const f = curFile(); const dur = f.dur || vid.duration || 0; want = Math.max(0, Math.min(dur - 1 / fps(), (e.clientX - r.left) / r.width * dur)); go(); };
+  const go = () => { if (busy || want == null) return; busy = true; const t = want; want = null; vid.currentTime = t; tick(); };
+  vid.addEventListener('seeked', () => { busy = false; if (want != null) go(); });
+  tr.addEventListener('pointerdown', e => { drag = true; tr.setPointerCapture(e.pointerId); vid.pause(); seekTo(e); });
+  tr.addEventListener('pointermove', e => { if (drag) seekTo(e); });
+  tr.addEventListener('pointerup', () => { drag = false; }); tr.addEventListener('pointercancel', () => { drag = false; });
+}
+
+/* ---------- keys ---------- */
+document.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) return;
+  if ($('#dlg').open || $('#viewer').open) return;
+  if (tag === 'button' && (e.key === 'Enter' || e.key === ' ')) return;
+  const f = curFile(); const isVid = f && f.kind === 'video'; const k = e.key;
+  if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if (e.metaKey || e.ctrlKey) return;
+  if (e.altKey && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); const tabs = [...document.querySelectorAll('.tab')]; const i = tabs.findIndex(t => t.classList.contains('on')); const nx = tabs[i + (k === 'ArrowRight' ? 1 : -1)]; if (nx) nx.click(); return; }
+  if (e.altKey && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); const s = $('#ver'); const i = s.selectedIndex + (k === 'ArrowUp' ? -1 : 1); if (i >= 0 && i < s.options.length) { s.selectedIndex = i; openFile(s.value, true); } return; }
+  const tools = {v: 'move', p: 'pin', m: 'pin', a: 'arrow', b: 'box', d: 'draw', t: 'text'};
+  if (tools[k.toLowerCase()] && !e.shiftKey) { setTool(tools[k.toLowerCase()]); return; }
+  if (['1', '2', '3', '4'].includes(k)) { setColor(Object.keys(COLORS)[+k - 1]); return; }
+  if (k === 'h' || k === 'H') { $('#eye').click(); return; }
+  if (k === '0') { fit(); return; }
+  if (k === 'f' || k === 'F') { fullscreen(); return; }
+  if (k === 'Enter' || k === 'c') { e.preventDefault(); $('#draftText').focus(); return; }
+  if (k === 'Escape') { if (S.sel) { S.sel = null; renderAll(); } return; }
+  if (k === 'Delete' || k === 'Backspace') { if (S.draft.marks.length) { undo(); } else if (S.sel) { const n = S.notes.get(S.sel); ask('Delete note ' + n.n + '?', 'Its marks and words go for everyone.', 'Delete', 'Keep').then(y => { if (y) deleteNote(n.id); }); } return; }
+  if (k === ' ') { e.preventDefault(); if (isVid) $('#play').click(); else spaceDown = true; stage.classList.add('pan'); return; }
+  if (!isVid) return;
+  if (k === 'k' || k === 'K') { $('#play').click(); return; }
+  if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); const d = k === 'ArrowRight' ? 1 : -1; if (e.shiftKey) { vid.pause(); vid.currentTime = Math.max(0, vid.currentTime + d); } else step(d); return; }
+  if (k === 'i' || k === 'I') { $('#setIn').click(); return; }
+  if (k === '<' || k === ',') { if (k === '<') nudgeSpeed(-1); return; }
+  if (k === '>' || k === '.') { if (k === '>') nudgeSpeed(1); return; }
+});
+document.addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; stage.classList.toggle('pan', S.tool === 'move'); } });
+
+/* ---------- saving: shared database, or this browser ---------- */
+function setStatus(t) { $('#status').textContent = t || (S.offline ? 'Notes are kept in this browser only' : S.loaded ? 'Saved for everyone on this desk' : 'Loading notes…'); }
+async function putNote(note) {
+  if (S.offline || !S.db) { saveOffline(); return; }
+  try { await S.db.collection('notes').doc(note.id).set(note); setStatus(''); }
+  catch (e) { setStatus('Not saved: ' + (e && e.code === 'invalid_argument' ? 'you can view this desk but not write to it' : (e && e.message) || 'try again')); }
+}
+async function writeNote(id, patch) {
+  const n = S.notes.get(id); if (!n) return; Object.assign(n, patch); renderAll();
+  if (S.offline || !S.db) { saveOffline(); return; }
+  try { await S.db.collection('notes').doc(id).update(patch); setStatus(''); } catch (e) { setStatus('Not saved: ' + ((e && e.message) || 'try again')); }
+}
+async function deleteNote(id) {
+  S.notes.delete(id); if (S.sel === id) S.sel = null; renderAll();
+  if (S.offline || !S.db) { saveOffline(); return; }
+  try { await S.db.collection('notes').doc(id).delete(); } catch (e) { setStatus('Not deleted: ' + ((e && e.message) || 'try again')); }
+}
+async function putWhole(d) {
+  d.file = d.file || S.cur; S.whole.set(d.file, d); renderWhole(); updateSend();
+  if (S.offline || !S.db) { saveOffline(); return; }
+  try { await S.db.collection('whole').doc(d.file).set(d); setStatus(''); } catch (e) { setStatus('Not saved: ' + ((e && e.message) || 'try again')); }
+}
+function saveOffline() { local.set('offline', {notes: [...S.notes.values()], whole: [...S.whole.values()]}); setStatus(''); }
+function goOffline() {
+  if (S.db || S.offline) return; S.offline = true; S.loaded = true;
+  const o = local.get('offline', {notes: [], whole: []});
+  for (const n of o.notes || []) S.notes.set(n.id, n); for (const w of o.whole || []) S.whole.set(w.file, w);
+  renderAll(); setStatus('');
+}
+
+/* ---------- send to Claude ---------- */
+function openItems(scope) {
+  const inScope = n => scope === 'all' || n.file === S.cur;
+  const notes = [...S.notes.values()].filter(n => n.status !== 'done' && inScope(n)).sort((a, b) => (a.file > b.file ? 1 : a.file < b.file ? -1 : 0) || a.n - b.n);
+  const whole = [...S.whole.values()].filter(w => (w.text || (w.refs || []).length) && w.status !== 'done' && inScope(w));
+  return {notes, whole};
+}
+function notesText(scope, all) {
+  const {notes, whole} = all ? {notes: [...S.notes.values()].sort((a, b) => a.n - b.n), whole: [...S.whole.values()].filter(w => w.text)} : openItems(scope);
+  const lines = [(all ? 'All notes' : 'Open notes') + ' from the ReviewDesk "' + (CFG.title || 'desk') + '"' + (CFG.url ? ' (' + CFG.url + ')' : '') + ':'];
+  const files = [...new Set([...notes.map(n => n.file), ...whole.map(w => w.file)])];
+  for (const id of files) {
+    const f = fileById(id) || {id};
+    lines.push('', 'File: ' + (f.group ? f.group + ' · ' : '') + (f.label || id) + ' [' + id + ']');
+    const w = whole.find(x => x.file === id); if (w) lines.push('  Whole ' + (f.kind || 'file') + ': ' + (w.text || '') + refTag(w.refs));
+    for (const n of notes.filter(n => n.file === id)) {
+      const at = f.kind === 'video' && n.t != null ? tcOf(n.t, f.fps) + (n.t2 != null ? '–' + tcOf(n.t2, f.fps) : '') : (n.marks.length ? 'x' + Math.round(n.marks[0].x ?? n.marks[0].x1 ?? 0) + ' y' + Math.round(n.marks[0].y ?? n.marks[0].y1 ?? 0) : 'no marks');
+      lines.push('  #' + n.n + ' @ ' + at + (n.marks.length ? ' (' + kindsOf(n.marks) + ')' : '') + (all ? ' [' + (n.status || 'open') + ']' : '') + ': ' + (n.text || '(no words)') + refTag(n.refs));
+    }
+  }
+  return lines.join('\n');
+}
+const refTag = refs => { const r = refs || []; const p = r.filter(x => x.kind === 'image').length, v = r.filter(x => x.kind === 'video').length; return (p || v) ? ' [+' + [p ? p + ' photo' + (p > 1 ? 's' : '') : '', v ? v + ' video' + (v > 1 ? 's' : '') : ''].filter(Boolean).join(', ') + ']' : ''; };
+function fit4k(text) {
+  const enc = new TextEncoder(); if (enc.encode(text).length <= 4000) return text;
+  const lines = text.split('\n'); const out = []; let size = 0;
+  for (let i = 0; i < lines.length; i++) { const l = lines[i] + '\n'; if (size + enc.encode(l).length > 3800) { out.push('…and ' + (lines.length - i) + ' more lines: read them from the desk\'s database (notes, whole).'); break; } out.push(lines[i]); size += enc.encode(l).length; }
+  return out.join('\n');
+}
+function updateSend() {
+  const scope = S.filter.scope; const {notes, whole} = openItems(scope); const c = notes.length + whole.length;
+  const b = $('#send'); b.textContent = c ? 'Send ' + c + ' open note' + (c > 1 ? 's' : '') + ' to Claude' : 'No open notes to send'; b.disabled = !c;
+  b.title = scope === 'all' ? 'Sends the open notes of every file' : 'Sends the open notes of this file (switch to All files to send everything)';
+}
+$('#send').onclick = async () => {
+  const scope = S.filter.scope; const {notes, whole} = openItems(scope); const c = notes.length + whole.length; if (!c) return;
+  const text = fit4k(notesText(scope));
+  let can = 'off';
+  try { can = S.comments ? await S.comments.canSendToClaude() : 'off'; } catch (e) { can = 'off'; }
+  if (can !== 'available') {
+    const why = {writers_only: 'Only editors of this desk can send to Claude.', no_session: 'No Claude session is watching this desk right now.', off: 'Sending to Claude is not available in this view.'}[can] || 'Sending to Claude is not available here.';
+    const ok = await ask('Copy the notes instead?', why + ' Copy the notes and paste them into your chat with Claude.', 'Copy notes', 'Close', text);
+    if (ok) copyText(text);
+    return;
+  }
+  if (!(await ask('Send ' + c + ' open note' + (c > 1 ? 's' : '') + ' to Claude?', (scope === 'all' ? 'Every file' : 'This file') + '. Claude reads them, makes the changes and replies on each note.', 'Send', 'Cancel'))) return;
+  try { const anchor = await S.comments.anchorFor($('#send')); await S.comments.sendToClaude({anchor, text}); toast('Sent to Claude. Replies appear on each note.'); }
+  catch (e) { const code = e && e.code; if (code === 'consent_required') toast('Not sent: allow this desk to comment for you, then send again.'); else { const ok = await ask('Not sent', 'Claude could not be reached (' + (code || 'error') + '). Copy the notes instead?', 'Copy notes', 'Close', text); if (ok) copyText(text); } }
+};
+async function copyText(text) { try { await navigator.clipboard.writeText(text); toast('Notes copied.'); } catch (e) { toast('Select the text and copy it.'); } }
+$('#copyAll').onclick = async () => { const text = notesText('all', true); if (await ask('All notes', 'Every note on this desk, as plain text.', 'Copy', 'Close', text)) copyText(text); };
+
+/* ---------- render everything ---------- */
+function renderAll() { renderInk(); renderList(); filters(); renderCompose(); renderWhole(); buildTrack(); updateSend(); placeDone(); const s = $('#ver'); if (s.options.length) renderTabs(); }
+
+/* ---------- live rounds ---------- */
+function addRound(d, announce) {
+  if (!d || !d.id || fileById(d.id)) return false;
+  const f = {...d, asset: d.src, posterAsset: d.poster || null, src: null, poster: null}; S.files.push(f);
+  if (announce) {
+    const busy = (S.draft.marks.length && S.draft.file) || document.activeElement === $('#draftText') || S.editing;
+    const label = (f.group ? f.group + ' · ' : '') + (f.label || f.id);
+    if (busy) toast('New version: ' + label + '. It opens when you finish this note.', () => openFile(f.id), 'Open now');
+    else { const back = S.cur; openFile(f.id, curFile() && tabOf(curFile()) === tabOf(f)); toast('Now showing the new version: ' + label, () => openFile(back, true), 'Back'); }
+  }
+  renderTabs(); return true;
+}
+
+/* ---------- start ---------- */
+setTool(S.tool); setColor(S.color); buildSpeedMenu(); $('#speed').textContent = fmtSpeed(S.speed);
+{ const d = local.get('draft', null); if (d && d.file && fileById(d.file)) { S.draft = {marks: d.marks || [], t: d.t ?? null, t2: d.t2 ?? null, refs: d.refs || [], file: d.file}; $('#draftText').value = d.text || ''; } }
+function firstFile() {
+  const h = (location.hash.match(/^#open-(.+)$/) || [])[1];
+  const n = newestFile(); const seen = local.get('newestSeen', null);
+  if (h && fileById(decodeURIComponent(h)) && local.get('lastLink', null) !== h) { local.set('lastLink', h); S.openedByLink = true; return decodeURIComponent(h); }
+  if (n && seen !== n.id) { local.set('newestSeen', n.id); return n.id; }
+  const last = local.get('last', null); if (last && fileById(last)) return last;
+  return n && n.id;
+}
+if (!S.files.length) { $('#empty').hidden = false; $('#empty').textContent = 'Nothing on this desk yet. Claude adds images and videos to it.'; }
+else openFile(firstFile());
+setStatus('Loading notes…');
+window.addEventListener('hashchange', () => { const h = (location.hash.match(/^#open-(.+)$/) || [])[1]; if (h && fileById(decodeURIComponent(h)) && decodeURIComponent(h) !== S.cur) openFile(decodeURIComponent(h)); });
+(async () => {
+  const use = n => (window.claude && window.claude.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
+  if (!window.claude || !window.claude.use) { goOffline(); return; }
+  const late = setTimeout(() => { if (!S.loaded) setStatus('Notes are taking a while to load…'); }, 10000);
+  use('user').then(async u => { S.user = u; if (u) { try { S.me = await u.id(); } catch (e) {} renderList(); } });
+  use('assets').then(a => { S.assets = a; });
+  use('comments').then(c => { S.comments = c; });
+  const db = await use('db');
+  if (!db) { clearTimeout(late); goOffline(); return; }
+  S.db = db;
+  db.collection('notes').onSnapshot(snap => {
+    for (const ch of snap.docChanges()) { const d = ch.doc.data(); if (ch.type === 'removed') S.notes.delete(ch.doc.id); else if (d) { const n = {...d, id: ch.doc.id, marks: d.marks || [], refs: d.refs || []}; if (S.editing !== n.id) S.notes.set(n.id, n); } }
+    if (!snap.metadata.fromCache) { S.loaded = true; clearTimeout(late); }
+    renderAll(); setStatus('');
+  }, e => { clearTimeout(late); S.loaded = true; setStatus('Notes could not load (' + (e && e.code) + ')'); renderAll(); });
+  db.collection('whole').onSnapshot(snap => { for (const ch of snap.docChanges()) { const d = ch.doc.data(); if (ch.type === 'removed') S.whole.delete(ch.doc.id); else if (d) S.whole.set(ch.doc.id, {...d, file: d.file || ch.doc.id}); } renderWhole(); updateSend(); }, () => {});
+  let first = true;
+  db.collection('rounds').onSnapshot(snap => {
+    const docs = snap.docChanges().filter(ch => ch.type !== 'removed').map(ch => ({...ch.doc.data(), id: (ch.doc.data() || {}).id || ch.doc.id})).filter(d => d.src && !fileById(d.id)).sort(byAdded);
+    if (!docs.length) { first = false; return; }
+    const newest = docs[docs.length - 1];
+    const isNewest = !newestFile() || byAdded(newest, newestFile()) >= 0;
+    for (const d of docs) addRound(d, !first && d === newest && isNewest);
+    if (first) {
+      if (!S.cur) openFile(newestFile().id);
+      else if (isNewest && !S.openedByLink && local.get('newestSeen', null) !== newest.id) openFile(newest.id, tabOf(curFile()) === tabOf(fileById(newest.id)));
+    }
+    if (isNewest) local.set('newestSeen', newest.id);
+    first = false; renderTabs();
+  }, () => {});
+})();
+}
+</script>
+</body>
+</html>

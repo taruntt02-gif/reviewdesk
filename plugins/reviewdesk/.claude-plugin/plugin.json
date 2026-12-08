@@ -1,0 +1,12 @@
+{
+  "name": "reviewdesk",
+  "version": "1.0.0",
+  "description": "ReviewDesk: mark it, note it, and Claude changes it. A review page for images and videos with notes, references, playback speed and rounds in one tab.",
+  "author": {
+    "name": "Tarun"
+  },
+  "homepage": "https://github.com/taruntt02-gif/reviewdesk",
+  "repository": "https://github.com/taruntt02-gif/reviewdesk",
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": ["review", "feedback", "annotation", "markup", "video review", "artifact"]
+}
